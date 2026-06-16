@@ -2,7 +2,6 @@
 ## Tanzanian Digital Wallet Platform
 
 **Version**: 1.0  
-**Date**: June 2026  
 **Status**: Active Development
 
 ## Executive Summary
@@ -11,96 +10,67 @@ The Tanzanian Digital Wallet is a **salary-based micro-credit payment platform**
 
 ### Key Differentiators
 - **Salary-based credit**: 30% of net salary, maximum TZS 1,000,000
-- **Zero cash withdrawals**: Strictly a payment wallet
-- **TIPS-integrated**: All payments route through national infrastructure  
+- **Zero cash withdrawals**: Strictly a payment wallet, not ATM-like
+- **TIPS-integrated**: All payments route through national infrastructure
 - **Employer-approved**: Enterprise-grade KYC and approval workflows
 - **Micro-credit friendly**: Responsible lending with automatic payroll deductions
-
-## Target Market
-
-**Primary Users**: Formal sector employees (TZS 500k - TZS 5M monthly)
-**Target Regions**: Urban areas (Dar es Salaam, Arusha, Mbeya, Dodoma)
-**Market Size**: 15M+ formal sector employees
-**Year 1 Goal**: 500,000 active users
 
 ## Functional Requirements
 
 ### 1. User Registration & Onboarding
 
-**Flow**:
+**Registration Flow:**
 ```
-Download App → Create Account → Verify NIDA → Add Employer Info → 
-Await Employer Approval → Account Active → Credit Limit Generated
+User Downloads App
+    ↓
+Enter Mobile Number + OTP
+    ↓
+Enter NIDA & Full Name
+    ↓
+Enter Employer & Net Salary
+    ↓
+Account Created (Pending Employer Approval)
+    ↓
+Employer Reviews & Approves
+    ↓
+Account Active + Credit Limit Assigned
 ```
 
-**Account Status Lifecycle**:
+**Account Statuses:**
 - Pending: Awaiting employer approval
 - Active: Fully functional
 - Suspended: Temporary lock
 - Rejected: Failed verification
 - Closed: User-initiated closure
 
-**Required Information**:
-- Mobile number (verified via SMS OTP)
-- Full name
-- NIDA (verified via government API)
-- Employer information
-- Employee number
-- Monthly net salary
-
 ### 2. Salary-Based Credit Engine
 
-**Credit Calculation**:
+**Credit Limit Calculation:**
 ```
-Credit Limit = MIN(30% × Net Salary, TZS 1,000,000)
-Minimum Credit: TZS 5,000
-Maximum Credit: TZS 1,000,000
+Credit Limit = MIN(30% × Net Monthly Salary, TZS 1,000,000)
+
+Constraints:
+- Minimum: TZS 5,000
+- Maximum: TZS 1,000,000
+- Recalculation: Monthly (on salary update)
 ```
 
-**Interest Model**:
+**Interest Model:**
 ```
 Monthly Interest = (Utilized Amount × 10%) / 12
 Interest only charged on utilized amount
 ```
 
-**Examples**:
-```
-Net Salary = TZS 500,000
-  Credit Limit = 30% × 500,000 = TZS 150,000
+### 3. Payment Module (TIPS Integration)
 
-Net Salary = TZS 4,500,000  
-  Calculated = 30% × 4,500,000 = TZS 1,350,000
-  Final Limit = TZS 1,000,000 (capped)
-```
-
-### 3. Payroll Integration Layer
-
-**Supported Systems**:
-- SAP Payroll
-- Oracle Payroll
-- Lawson
-- Epicor
-- Government Payroll
-- CSV/Excel imports
-- Custom APIs
-
-**Sync Functions**:
-- Employee synchronization (weekly)
-- Salary updates (monthly)
-- Monthly deduction schedules
-- Loan recovery automation
-- Employer approval workflows
-
-### 4. Payment Module (TIPS-based)
-
-**Supported Payments**:
+**Supported Payment Types:**
 1. **Utility Bills**: TANESCO LUKU, Water, DSTV, Azam, Internet
-2. **Government**: TRA, NIDA, Licenses, Passports
-3. **Merchant**: TIPS QR codes, Till payments
+2. **Government Payments**: TRA, NIDA, Licenses, Passports
+3. **Merchant Payments**: TIPS QR codes, Till payments
 4. **Transfers**: Bank accounts, wallet-to-wallet
 5. **Airtime**: Vodacom, Airtel, Tigo, Halotel
 
-### 5. Transaction Fees
+### 4. Transaction Fees & Revenue Model
 
 | Item | Charge |
 |---|---|
@@ -108,23 +78,24 @@ Net Salary = TZS 4,500,000
 | Annual Interest | 10% on utilized credit |
 | Government Fee | 0% (not charged) |
 
-### 6. Receipt Generation
+### 5. Receipt Generation
 
-**Contents**:
-- Transaction ID & Reference number
+Every transaction generates a receipt containing:
+- Transaction ID
+- Reference number
 - Date/Time
 - Merchant name
-- Payment amount & Charges
+- Amount & Charges
 - Status
 
-**Sharing Options**:
+**Sharing Options:**
 - PDF format
-- Image (PNG)
+- Image format (PNG)
 - Email
 - WhatsApp
 - Print
 
-### 7. Wallet Restrictions
+### 6. Wallet Restrictions
 
 The wallet explicitly does NOT support:
 - ❌ Cash withdrawals
@@ -132,70 +103,61 @@ The wallet explicitly does NOT support:
 - ❌ ATM withdrawals
 - ❌ Check cashing
 
+This maintains a closed-loop digital payment ecosystem.
+
 ## Non-Functional Requirements
 
 ### Performance Targets
 | Metric | Target |
 |---|---|
-| API Latency (p95) | < 200ms |
+| API Latency | < 200ms (p95) |
 | Transaction Processing | < 5 seconds |
 | Concurrent Users | 100k+ |
 | Transactions/Second | 10k+ |
-| System Uptime | 99.95% |
+| Uptime | 99.95% |
 
 ### Security
-- TLS 1.3 encryption
-- AES-256 data encryption
+- TLS 1.3 encryption (all data in transit)
+- AES-256 encryption (data at rest)
 - PCI DSS Level 1 compliance
 - SOC 2 Type II certification
-- Biometric authentication
+- Biometric + PIN authentication
 - Real-time fraud detection
 - Complete audit logging
 
-## Business Model
+## User Journeys
 
-**Revenue Streams**:
-1. Transaction fees: TZS 50 per transaction
-2. Interest: 10% annual on utilized credit
-3. Premium services (future)
+### Journey 1: Make Utility Payment (3 taps)
+```
+Home → Select LUKU → Enter Details → Confirm → Success
+```
 
-**Year 1 Projections** (500k users):
-- Monthly transactions: 5M
-- Transaction fee revenue: TZS 250M
-- Interest revenue: TZS 167M  
-- Total monthly: ~TZS 417M
-- Annual: ~TZS 5B
+### Journey 2: Request Credit (2 taps)
+```
+Home → Request Credit → Accept Offer → Complete
+```
 
-## Success Metrics
+### Journey 3: Check Balance (1 tap)
+```
+Home → Display balance immediately
+```
 
-| Metric | Year 1 Target |
-|---|---|
-| Active Users | 500,000 |
-| Monthly Transactions | 5M |
-| Transaction Volume | TZS 250B |
-| Payment Success Rate | 95%+ |
-| Fraud Rate | < 2% |
-| User Retention | 85% |
-| NPS Score | 50+ |
+## Business Goals
 
-## Roadmap
+**Year 1 Targets:**
+- 500k active users
+- TZS 250B transaction volume
+- 50+ employer partnerships
+- 99.95% system uptime
+- NPS score > 50
 
-**Q3 2026**: MVP Launch
-- Core wallet functionality
-- 5 major utility integrations
-- Android app
+## Payroll Integrations
 
-**Q4 2026**: Expansion
-- iOS app launch
-- 15+ payment categories
-- 200k+ users
-
-**Q1 2027**: Advanced Features
-- White-label support
-- Advanced reporting
-- 300k+ users
-
-**Q2 2027+**: Scale
-- 1M+ users
-- Multi-country expansion
-- Investment banking integration
+Supported systems:
+- SAP Payroll
+- Oracle Payroll
+- Lawson
+- Epicor
+- Government Payroll
+- CSV/Excel imports
+- Custom APIs

@@ -1,70 +1,52 @@
 # System Architecture
 ## Tanzanian Digital Wallet Platform
 
-## 1. Architecture Overview
+## Architecture Overview
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                  CLIENT LAYER                               │
+│                    CLIENT LAYER                             │
 ├──────────────────┬──────────────────┬──────────────────────┤
 │  Flutter Mobile  │  React Admin     │  Web Dashboard       │
 │  (Android/iOS)   │  Portal          │  (Support)           │
-└──────────┬───────┴──────────┬───────┴────────┬─────────────┘
-           │                  │                │
-           └──────────────────┴────────────────┤
-                                               │
-┌──────────────────────────────────────────────▼──────────────┐
-│           API GATEWAY (Kong/AWS API Gateway)               │
-│  (TLS 1.3, Rate Limiting, CORS, Security Headers)         │
-└──────────────────────────────────────┬──────────────────────┘
+└──────────────┬───┴──────────┬───────┴────────┬─────────────┘
+               │              │                │
+┌──────────────▼──────────────▼────────────────▼──────────────┐
+│         API GATEWAY (Kong/AWS API Gateway)                  │
+│  TLS 1.3, Rate Limiting, CORS, Security Headers            │
+└──────────────┬─────────────────────────────────────────────┘
                │
 ┌──────────────▼──────────────────────────────────────────────┐
-│         MICROSERVICES LAYER (Spring Boot)                  │
-├───────────────┬───────────────┬───────────────┬────────────┤
-│               │               │               │            │
-│  Wallet       │  Payment      │  Credit       │  Payroll   │
-│  Service      │  Processor    │  Engine       │  Integr.   │
-│               │               │               │            │
-├───────────────┼───────────────┼───────────────┼────────────┤
-│               │               │               │            │
-│  Notification │  Auth         │  Admin        │  Reporting │
-│  Service      │  Service      │  Service      │  Service   │
-│               │               │               │            │
-└─────┬─────────┴───────┬───────┴────────┬──────┴────────┬───┘
-      │                 │                │               │
-      └─────────────────┴────────────────┴───────────────┤
-                                                         │
-┌─────────────────────────────────────────────────────────▼──┐
-│            DATA LAYER & CACHING                           │
-├─────────────────────┬──────────────────┬────────────────┤
-│                     │                  │                │
-│  PostgreSQL         │  Redis Cache     │  Elasticsearch│
-│  (Primary DB)       │  (Hot Data)      │  (Indexing)   │
-│                     │                  │                │
-└─────────────────────┴──────────────────┴────────────────┘
-      │
-┌─────▼────────────────────────────────────────────────────┐
-│      EXTERNAL INTEGRATIONS & MESSAGE QUEUE               │
-├──────────────┬──────────────────┬──────────────┬────────┤
-│              │                  │              │        │
-│   TIPS       │   Payroll APIs   │  Kafka Queue │ S3     │
-│  (Payments)  │   (SAP/Oracle)   │  (Async)     │ Storage│
-│              │                  │              │        │
-│  SMS/Email/  │  Fraud Detection │  Cloud Logs  │        │
-│  Push        │  Systems         │              │        │
-└──────────────┴──────────────────┴──────────────┴────────┘
-       |
-       └──► MONITORING & OBSERVABILITY
-            (Prometheus, Grafana, ELK Stack)
+│        MICROSERVICES LAYER (Spring Boot)                    │
+├──────────────┬──────────────┬──────────────┬───────────────┤
+│ Wallet       │ Payment      │ Credit       │ Payroll       │
+│ Service      │ Processor    │ Engine       │ Integration   │
+├──────────────┼──────────────┼──────────────┼───────────────┤
+│ Auth         │ Notification │ Admin        │ Reporting     │
+│ Service      │ Service      │ Service      │ Service       │
+└──────┬───────┴──────┬───────┴──────┬───────┴────────┬──────┘
+       │              │              │                │
+┌──────▼──────────────▼──────────────▼────────────────▼──────┐
+│          DATA LAYER                                         │
+├──────────────────┬────────────────┬───────────────────────┤
+│ PostgreSQL       │ Redis Cache    │ Elasticsearch        │
+│ (Primary DB)     │ (Hot Data)     │ (Indexing)           │
+└──────────────────┴────────────────┴───────────────────────┘
+       │
+┌──────▼─────────────────────────────────────────────────────┐
+│   EXTERNAL INTEGRATIONS                                     │
+├──────────────┬────────────────┬────────────────┬───────────┤
+│ TIPS         │ Payroll APIs   │ Kafka Queue    │ S3        │
+│ Payments     │ (SAP/Oracle)   │ (Async)        │ Storage   │
+└──────────────┴────────────────┴────────────────┴───────────┘
 ```
 
-## 2. Microservices Architecture
+## Microservices
 
-### 2.1 Wallet Service (Port 8001)
+### 1. Wallet Service (Port 8001)
+**Responsibility**: User accounts, balance tracking, credit management
 
-**Responsibility**: User account management, balance tracking, credit management
-
-**Database**: wallet_service_db  
+**Database**: wallet_service_db
 **Key Tables**:
 - users
 - wallets
@@ -81,41 +63,52 @@ GET    /api/v1/accounts/{userId}/credit
 GET    /api/v1/transactions/{userId}
 ```
 
-### 2.2 Payment Processor Service (Port 8002)
-
+### 2. Payment Processor Service (Port 8002)
 **Responsibility**: Route payments through TIPS, handle merchant integrations
 
-**Database**: payment_service_db  
+**Database**: payment_service_db
 **Key Tables**:
 - payments
 - payment_statuses
 - merchants
 - payment_reconciliation
 
-**Payment States**: INITIATED → PENDING → PROCESSING → SUCCESS/FAILED/REVERSED
+**Endpoints**:
+```
+POST   /api/v1/payments/initiate
+POST   /api/v1/payments/{paymentId}/confirm
+GET    /api/v1/payments/{paymentId}/status
+POST   /api/v1/tips/webhooks/reconcile
+```
 
-### 2.3 Credit Engine Service (Port 8003)
+**Payment States**:
+- INITIATED
+- PENDING
+- PROCESSING
+- SUCCESS
+- FAILED
+- REVERSED
 
-**Responsibility**: Calculate limits, manage interest, handle repayment
+### 3. Credit Engine Service (Port 8003)
+**Responsibility**: Calculate limits, manage interest, repayment
 
-**Database**: credit_service_db  
+**Database**: credit_service_db
 **Key Tables**:
 - credit_limits
 - loans
 - interest_accruals
 - repayment_schedules
 
-**Credit Formula**:
+**Credit Calculation**:
 ```
 Available Credit = MIN(0.30 × Net Salary, TZS 1,000,000)
 Monthly Interest = (Utilized Amount × 10%) / 12
 ```
 
-### 2.4 Payroll Integration Service (Port 8004)
+### 4. Payroll Integration Service (Port 8004)
+**Responsibility**: Sync with employer systems, manage deductions
 
-**Responsibility**: Sync with employer payroll systems, manage deductions
-
-**Database**: payroll_service_db  
+**Database**: payroll_service_db
 **Integration Methods**:
 - Direct API (SAP, Oracle, Lawson)
 - CSV Upload
@@ -128,9 +121,8 @@ Monthly Interest = (Utilized Amount × 10%) / 12
 - Deduction Sync: Real-time + daily batch
 - Reconciliation: Daily (19:00 UTC+3)
 
-### 2.5 Auth Service (Port 8006)
-
-**Responsibility**: JWT issuance, OAuth2, session management, MFA
+### 5. Auth Service (Port 8006)
+**Responsibility**: JWT, OAuth2, MFA, session management
 
 **Authentication Flows**:
 1. Registration with OTP
@@ -143,8 +135,7 @@ Monthly Interest = (Utilized Amount × 10%) / 12
 - Refresh Token: 7 days TTL (Redis-backed)
 - Session Token: 24 hours TTL
 
-### 2.6 Notification Service (Port 8005)
-
+### 6. Notification Service (Port 8005)
 **Responsibility**: SMS, push, email, WhatsApp notifications
 
 **Notification Types**:
@@ -152,6 +143,7 @@ Monthly Interest = (Utilized Amount × 10%) / 12
 2. Account status updates
 3. Repayment reminders
 4. Security alerts
+5. Marketing messages (opt-in)
 
 **Channels**:
 - SMS (Twilio)
@@ -159,80 +151,219 @@ Monthly Interest = (Utilized Amount × 10%) / 12
 - Email (SendGrid)
 - WhatsApp (Twilio)
 
-## 3. Data Architecture
+## Data Architecture
 
 ### PostgreSQL Schemas
 
-**Wallet Service**
+**Wallet Service Schema**
 ```sql
-users (id, mobile_number, full_name, nida, email, status, created_at)
-wallets (id, user_id, balance, available_credit, used_credit)
-credit_limits (id, user_id, net_salary, approved_limit)
-transactions (id, user_id, type, amount, fee, status, merchant_id)
+users
+├── id (UUID, PK)
+├── mobile_number (VARCHAR, UNIQUE)
+├── full_name
+├── nida (VARCHAR, UNIQUE, ENCRYPTED)
+├── email
+├── password_hash
+├── status (pending|active|suspended|rejected|closed)
+├── created_at
+└── updated_at
+
+wallets
+├── id (UUID, PK)
+├── user_id (FK)
+├── balance (DECIMAL)
+├── available_credit (DECIMAL)
+├── used_credit (DECIMAL)
+└── updated_at
+
+credit_limits
+├── id (UUID, PK)
+├── user_id (FK)
+├── net_salary (DECIMAL)
+├── approved_limit (DECIMAL)
+├── status
+├── approved_date
+└── updated_at
+
+transactions
+├── id (UUID, PK)
+├── user_id (FK)
+├── type (payment|transfer|airtime|etc)
+├── amount (DECIMAL)
+├── fee (DECIMAL)
+├── status
+├── reference_number
+├── tips_reference
+├── merchant_id (FK)
+├── created_at
+└── metadata (JSONB)
 ```
 
-**Credit Service**
+**Credit Service Schema**
 ```sql
-loans (id, user_id, amount_utilized, interest_rate, status, outstanding_balance)
-repayment_schedules (id, loan_id, employer_id, deduction_amount, status)
-interest_accruals (id, loan_id, month, principal, interest_charged)
+loans
+├── id (UUID, PK)
+├── user_id (FK)
+├── amount_utilized (DECIMAL)
+├── interest_rate (DECIMAL)
+├── monthly_interest (DECIMAL)
+├── status
+├── disbursement_date
+├── maturity_date
+└── outstanding_balance (DECIMAL)
+
+repayment_schedules
+├── id (UUID, PK)
+├── loan_id (FK)
+├── employer_id (FK)
+├── deduction_amount (DECIMAL)
+├── scheduled_date
+├── status
+└── created_at
+
+interest_accruals
+├── id (UUID, PK)
+├── loan_id (FK)
+├── month (DATE)
+├── principal (DECIMAL)
+├── interest_charged (DECIMAL)
+└── status
 ```
 
-**Payroll Service**
+**Payroll Service Schema**
 ```sql
-employers (id, name, registration_number, payroll_system, status)
-employees_payroll (id, employer_id, user_id, employee_number, net_salary)
-deduction_postings (id, employer_id, employee_id, deduction_amount, status)
+employers
+├── id (UUID, PK)
+├── name (VARCHAR)
+├── registration_number
+├── industry
+├── employee_count
+├── payroll_system
+├── status
+└── created_at
+
+employees_payroll
+├── id (UUID, PK)
+├── employer_id (FK)
+├── user_id (FK)
+├── employee_number (VARCHAR)
+├── department
+├── designation
+├── net_salary (DECIMAL)
+├── salary_update_date
+└── updated_at
+
+deduction_postings
+├── id (UUID, PK)
+├── employer_id (FK)
+├── employee_id (FK)
+├── deduction_amount (DECIMAL)
+├── deduction_date
+├── status (posted|rejected|reversed)
+├── payroll_reference
+└── posted_date
 ```
 
 ### Redis Cache Strategy
 
 ```yaml
 Cache Keys:
-  user:{userId}:balance              # TTL: 5 minutes
-  user:{userId}:credit               # TTL: 10 minutes
-  user:{userId}:profile              # TTL: 1 hour
-  payment:pending:{paymentId}        # TTL: 30 minutes
-  merchant:{merchantId}:details      # TTL: 1 hour
-  rate-limit:user:{userId}          # TTL: 1 minute
-  session:{sessionToken}             # TTL: 24 hours
-  otp:{phoneNumber}                  # TTL: 5 minutes
+  user:{userId}:balance
+    TTL: 5 minutes
+    Data: Wallet balance
+  
+  user:{userId}:credit
+    TTL: 10 minutes
+    Data: Credit limit and utilization
+  
+  user:{userId}:profile
+    TTL: 1 hour
+    Data: User profile information
+  
+  payment:pending:{paymentId}
+    TTL: 30 minutes
+    Data: Pending payment details
+  
+  merchant:{merchantId}:details
+    TTL: 1 hour
+    Data: Merchant information
+  
+  rate-limit:user:{userId}
+    TTL: 1 minute
+    Data: Request count for rate limiting
+  
+  session:{sessionToken}
+    TTL: 24 hours
+    Data: Active session data
+  
+  otp:{phoneNumber}
+    TTL: 5 minutes
+    Data: One-time password
 ```
 
-## 4. API Architecture
+## Kafka Topics & Event Streaming
 
-**API Version**: v1  
-**Format**: REST + JSON  
-**Authentication**: JWT Bearer Token  
-**Rate Limiting**: Per user, per endpoint
-
-### Response Format
-
-```json
-{
-  "status": "success|error",
-  "code": 200,
-  "message": "Operation completed successfully",
-  "data": {},
-  "timestamp": "2026-06-15T14:30:00Z",
-  "requestId": "req-12345-67890"
-}
+```yaml
+Topics:
+  wallet.balance.updated
+    Partitions: 10
+    Replication: 3
+    TTL: 7 days
+    Key: userId
+  
+  payment.initiated
+    Partitions: 10
+    Replication: 3
+    TTL: 7 days
+    Key: paymentId
+  
+  payment.completed
+    Partitions: 10
+    Replication: 3
+    TTL: 30 days
+    Key: paymentId
+  
+  salary.updated
+    Partitions: 5
+    Replication: 3
+    TTL: 90 days
+    Key: employerId
+  
+  credit.utilized
+    Partitions: 10
+    Replication: 3
+    TTL: 90 days
+    Key: userId
+  
+  fraud.alert
+    Partitions: 3
+    Replication: 3
+    TTL: 30 days
+    Key: userId
+  
+  repayment.scheduled
+    Partitions: 5
+    Replication: 3
+    TTL: 90 days
+    Key: employerId
 ```
 
-### API Gateway Configuration
+## API Gateway Configuration
 
 ```yaml
 Kong API Gateway:
+  Port: 8000
+  
   Rate Limiting:
-    Authenticated: 100 req/min
-    Public: 10 req/min
-    Payment: 5 req/min
+    Authenticated Users: 100 req/min
+    Public Endpoints: 10 req/min
+    Payment Endpoints: 5 req/min
   
   Security:
-    TLS 1.3 enforcement
-    CORS policy
-    SQL injection prevention
-    DDoS protection (AWS Shield)
+    Protocol: TLS 1.3 only
+    CORS: Enabled (mobile app origins)
+    SQL Injection: Blocked
+    DDoS: AWS Shield
   
   Routes:
     /api/v1/wallet/* → wallet-service:8001
@@ -240,52 +371,25 @@ Kong API Gateway:
     /api/v1/credit/* → credit-engine:8003
     /api/v1/payroll/* → payroll-integration:8004
     /api/v1/auth/* → auth-service:8006
+    /api/v1/notifications/* → notification-service:8005
+    /api/v1/admin/* → admin-service:8007
+    /api/v1/reports/* → reporting-service:8008
 ```
 
-## 5. Message Queue Architecture
-
-**Kafka Topics**:
-
-```yaml
-wallet.balance.updated
-  Partitions: 10, Replication: 3, TTL: 7 days
-  Key: userId
-
-payment.initiated
-  Partitions: 10, Replication: 3, TTL: 7 days
-  Key: paymentId
-
-payment.completed
-  Partitions: 10, Replication: 3, TTL: 30 days
-  Key: paymentId
-
-salary.updated
-  Partitions: 5, Replication: 3, TTL: 90 days
-  Key: employerId
-
-credit.utilized
-  Partitions: 10, Replication: 3, TTL: 90 days
-  Key: userId
-
-fraud.alert
-  Partitions: 3, Replication: 3, TTL: 30 days
-  Key: userId
-```
-
-## 6. Security Architecture
+## Security Architecture
 
 ### Authentication & Authorization
 
 ```
-Request → API Gateway (TLS)
-  ↓
-JWT Validation
-  ↓
-Extract Claims
-  ↓
-Check Roles & Permissions
-  ↓
-Route to Service
+Request → API Gateway (TLS Check)
+         ↓
+  JWT Token Validation
+         ↓
+  Extract User Claims
+         ↓
+  Check Roles & Permissions
+         ↓
+  Route to Service
 ```
 
 ### Data Encryption
@@ -304,127 +408,148 @@ Route to Service
 
 **Key Management**:
 - Primary: HashiCorp Vault / AWS KMS
-- Rotation Policy:
+- Rotation:
   - Master Key: Annually
   - DEKs: Semi-annually
   - API Keys: Annually
   - DB credentials: Quarterly
   - Certificates: Before expiry
 
-## 7. Scalability & Performance
+## Scalability & Performance
 
 ### Horizontal Scaling
 - Stateless microservices
-- Kubernetes auto-scaling (5-50 pods)
-- Load balancing across instances
-- Session storage in Redis
+- Kubernetes auto-scaling (min 5, max 50 pods per service)
+- Load balancing via Kubernetes Service
+- Session storage in Redis (not in-memory)
 
 ### Database Scaling
-- Read replicas for queries
-- Sharding by userId
-- Connection pooling (HikariCP)
-- Proper indexing
+- Read replicas for read-heavy queries
+- Sharding by userId for writes
+- Connection pooling: HikariCP (max 20 connections)
+- Query optimization with proper indexing
 
 ### Performance Targets
-| Metric | Target |
-|---|---|
-| API Latency (p95) | < 200ms |
-| Transaction Time | < 5 seconds |
-| Concurrent Users | 100k+ |
-| TPS | 10k+ |
-| Uptime | 99.95% |
+| Metric | Target | Approach |
+|---|---|---|
+| API Latency | < 200ms p95 | Caching, CDN, indexing |
+| Transaction Time | < 5 seconds | Async processing, queuing |
+| Concurrent Users | 100k+ | Load balancing, auto-scaling |
+| TPS | 10k+ | Sharding, parallel processing |
+| Uptime | 99.95% | Redundancy, auto-failover |
 
-## 8. Disaster Recovery & Business Continuity
+## Disaster Recovery
 
 ### Backup Strategy
 ```yaml
 Database Backups:
-  Full: Daily (02:00 UTC+3)
+  Full Backup: Daily (02:00 UTC+3)
   Incremental: Every 6 hours
-  Point-in-time: 30 days
+  Point-in-time Recovery: 30 days
   Geographic Redundancy: 2+ regions
-  Testing: Weekly
+  Backup Testing: Weekly
 
-RTO: 4 hours
-RPO: 15 minutes
+RTO (Recovery Time Objective): 4 hours
+RPO (Recovery Point Objective): 15 minutes
 ```
 
 ### Failover Procedure
 ```
-Level 1: Service Failure → Kubernetes restart (< 1 min)
-Level 2: Node Failure → Pod reschedule (< 5 min)
-Level 3: Regional Failure → DNS failover (< 30 min)
-Level 4: Complete Disaster → Restore from backup (< 4 hours)
+Level 1: Service Instance Failure
+  → Kubernetes auto-restart
+  → Recovery: < 1 minute
+
+Level 2: Node Failure
+  → Kubernetes reschedule pods
+  → Recovery: < 5 minutes
+
+Level 3: Regional Failure
+  → DNS failover to secondary
+  → Database replication recovery
+  → Recovery: < 30 minutes
+
+Level 4: Complete Disaster
+  → Restore from backup
+  → Rebuild from IaC
+  → Recovery: < 4 hours
 ```
 
-## 9. Deployment Architecture
+## Deployment Architecture
 
-### Kubernetes
+### Docker & Kubernetes
+
 ```yaml
-Version: 1.28+
-Master Nodes: 3 (HA)
-Worker Nodes: Auto-scaling (5-50)
-Namespaces: production, staging, development
-
-Deployment:
-  Replicas: 3 minimum
-  Anti-affinity: Spread across nodes
-  Resource Limits: CPU and memory enforced
-  Health Checks: Liveness + readiness probes
-  Strategy: Rolling update
+Kubernetes Cluster:
+  Version: 1.28+
+  Master Nodes: 3 (HA)
+  Worker Nodes: Auto-scaling (5-50)
+  Namespaces: production, staging, development
+  
+  Deployment Config:
+    Replicas: 3 minimum per service
+    Anti-affinity: Spread across nodes
+    Resource Limits: CPU and memory enforced
+    Health Checks: Liveness + readiness probes
+    Update Strategy: Rolling update
 ```
 
-## 10. Monitoring & Observability
+## Monitoring & Observability
 
 ### Prometheus Metrics
 ```yaml
-Application:
+Application Metrics:
   - http_request_duration_seconds
   - http_request_errors_total
   - jvm_heap_usage_bytes
   - database_connection_pool_usage
+  - cache_hit_ratio
+  - payment_processing_time_seconds
 
-Business:
+Business Metrics:
   - transaction_success_rate
   - payment_volume_total
   - active_users_count
+  - loan_portfolio_value
   - revenue_total
 
-Infrastructure:
+Infrastructure Metrics:
   - pod_cpu_usage_percent
   - pod_memory_usage_bytes
   - disk_usage_percent
+  - network_io_bytes
   - node_health_status
 ```
 
-### Alert Thresholds
+### Alerting
 ```yaml
-- API Latency > 500ms (p95): WARN
-- Error Rate > 1%: CRITICAL
-- DB Pool > 90%: WARN
-- Memory > 85%: WARN
-- Payment Success Rate < 95%: CRITICAL
+Alert Thresholds:
+  - API Latency > 500ms (p95): WARN
+  - Error Rate > 1%: CRITICAL
+  - Database Pool > 90%: WARN
+  - Memory > 85%: WARN
+  - Disk > 80%: WARN
+  - Payment Success Rate < 95%: CRITICAL
 ```
 
-## 11. Compliance & Security Standards
+## Compliance & Security Standards
 
 ### PCI DSS Level 1
-✅ Network security  
-✅ Encryption in transit and at rest  
-✅ Access control  
-✅ Logging and monitoring  
-✅ Vulnerability management  
-✅ Security testing
+- ✅ Network security
+- ✅ Encryption in transit and at rest
+- ✅ Access control
+- ✅ Logging and monitoring
+- ✅ Vulnerability management
+- ✅ Security testing
 
 ### SOC 2 Type II
-✅ Security controls  
-✅ Availability controls  
-✅ Processing integrity  
-✅ Confidentiality controls  
-✅ Privacy controls
+- ✅ Security controls
+- ✅ Availability controls
+- ✅ Processing integrity
+- ✅ Confidentiality controls
+- ✅ Privacy controls
 
 ### Data Protection
-✅ Tanzania Data Protection Act compliance  
-✅ Data residency in Tanzania  
-✅ User consent management  
-✅ Audit trails for compliance
+- ✅ Tanzania Data Protection Act compliance
+- ✅ Data residency in Tanzania
+- ✅ User consent management
+- ✅ Audit trails for compliance
